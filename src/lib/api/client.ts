@@ -329,6 +329,38 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
+  // V4: Public Student Portfolio & Verified Work Showcase
+  getPublicShowcase: (departmentSlug?: string, trackSlug?: string) => {
+    const qs = new URLSearchParams();
+    if (departmentSlug) qs.set('departmentSlug', departmentSlug);
+    if (trackSlug) qs.set('trackSlug', trackSlug);
+    const qStr = qs.toString();
+    return fetchApi<any[]>(`/portfolio/showcase${qStr ? `?${qStr}` : ''}`);
+  },
+  getPublicStudentPortfolio: (userId: string) =>
+    fetchApi<any>(`/portfolio/students/${userId}`),
+  getMyPortfolio: () => fetchApi<any>('/me/portfolio'),
+  updateMyPortfolio: (data: {
+    name?: string;
+    bio?: string;
+    instituteName?: string;
+    semester?: string;
+    githubUrl?: string;
+    isPortfolioPublic?: boolean;
+  }) =>
+    fetchApi<any>('/me/portfolio', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  toggleSubmissionShowcase: (
+    submissionId: string,
+    data: { isPublicShowcase: boolean; title?: string },
+  ) =>
+    fetchApi<any>(`/submissions/${submissionId}/showcase`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
   removeStaff: (membershipId: string) =>
     fetchApi<any>(`/staff/memberships/${membershipId}`, {
       method: 'DELETE',

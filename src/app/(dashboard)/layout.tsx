@@ -70,6 +70,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const studentNav = [
     { href: '/plan', label: 'আমার লার্নিং প্ল্যান', icon: CheckCircle2 },
     { href: '/submissions', label: 'প্রজেক্ট সাবমিশন ও রিভিউ', icon: FolderGit2 },
+    { href: '/my-portfolio', label: 'আমার পাবলিক পোর্টফোলিও (V4)', icon: Award },
     { href: '/notifications', label: 'নোটিফিকেশন ইনবক্স', icon: Bell, badge: unreadCount },
     { href: '/mentor-apply', label: 'মেন্টর হিসেবে আবেদন', icon: Award },
   ];

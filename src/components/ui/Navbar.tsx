@@ -29,7 +29,7 @@ const ROLE_LABELS: Record<string, string> = {
 
 export function Navbar() {
   const pathname = usePathname();
-  const DASHBOARD_ROUTES = ['/staff', '/plan', '/submissions', '/notifications'];
+  const DASHBOARD_ROUTES = ['/staff', '/plan', '/submissions', '/notifications', '/my-portfolio'];
   if (DASHBOARD_ROUTES.some((r) => pathname === r || pathname.startsWith(r + '/'))) {
     return null;
   }
@@ -54,6 +54,7 @@ export function Navbar() {
     { href: '/compare', label: 'ট্র্যাক তুলনা', icon: GitCompare },
     { href: '/plan', label: 'আমার প্ল্যান', icon: CheckCircle2 },
     { href: '/submissions', label: 'প্রজেক্ট জমা', icon: FolderGit2 },
+    { href: '/showcase', label: 'শিক্ষার্থীদের কাজ', icon: FolderGit2 },
     { href: '/community', label: 'কমিউনিটি Q&A', icon: HelpCircle },
     { href: '/search', label: 'খুঁজুন', icon: Compass },
   ];

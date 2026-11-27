@@ -7,7 +7,7 @@ import { ExternalLink } from 'lucide-react';
 
 export function Footer() {
   const pathname = usePathname();
-  const DASHBOARD_ROUTES = ['/staff', '/plan', '/submissions', '/notifications'];
+  const DASHBOARD_ROUTES = ['/staff', '/plan', '/submissions', '/notifications', '/my-portfolio'];
   if (DASHBOARD_ROUTES.some((r) => pathname === r || pathname.startsWith(r + '/'))) {
     return null;
   }
