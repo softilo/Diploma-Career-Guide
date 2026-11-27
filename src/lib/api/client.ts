@@ -169,6 +169,100 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  // V2: Notifications
+  getNotifications: () => fetchApi<{ items: any[]; unreadCount: number }>('/notifications'),
+  markNotificationRead: (id: string) =>
+    fetchApi<any>(`/notifications/${id}/read`, { method: 'PATCH' }),
+  markAllNotificationsRead: () =>
+    fetchApi<any>('/notifications/read-all', { method: 'POST' }),
+
+  // V2: Mentor Applications
+  applyForMentor: (data: {
+    departmentId: string;
+    expertise: string;
+    workSampleUrl: string;
+    motivation: string;
+  }) =>
+    fetchApi<any>('/mentor-applications', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  getMyMentorApplications: () => fetchApi<any[]>('/mentor-applications/me'),
+  getMentorApplicationsQueue: (departmentId?: string) =>
+    fetchApi<any[]>(
+      `/staff/mentor-applications${departmentId ? `?departmentId=${departmentId}` : ''}`,
+    ),
+  decideMentorApplication: (
+    id: string,
+    data: { decision: 'APPROVED' | 'REJECTED'; decisionNotes?: string },
+  ) =>
+    fetchApi<any>(`/staff/mentor-applications/${id}/decide`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  // V2: Project Submissions & Feedback
+  createSubmission: (data: {
+    trackId: string;
+    projectUrl: string;
+    demoUrl?: string;
+    notes: string;
+  }) =>
+    fetchApi<any>('/submissions', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  getMySubmissions: () => fetchApi<any[]>('/submissions/me'),
+  getSubmission: (id: string) => fetchApi<any>(`/submissions/${id}`),
+  resubmitProject: (
+    id: string,
+    data: { projectUrl: string; demoUrl?: string; notes: string },
+  ) =>
+    fetchApi<any>(`/submissions/${id}/resubmit`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  getSubmissionsQueue: (departmentId?: string) =>
+    fetchApi<any[]>(
+      `/staff/submissions${departmentId ? `?departmentId=${departmentId}` : ''}`,
+    ),
+  addSubmissionFeedback: (
+    id: string,
+    data: { versionId: string; decision: 'CHANGES_REQUESTED' | 'APPROVED'; body: string },
+  ) =>
+    fetchApi<any>(`/staff/submissions/${id}/feedback`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  // V2: Community Reports, Duplicate Links & Moderation History
+  reportQuestion: (id: string, reason: string) =>
+    fetchApi<any>(`/questions/${id}/report`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  markDuplicateQuestion: (id: string, duplicateOfId: string) =>
+    fetchApi<any>(`/staff/questions/${id}/duplicate`, {
+      method: 'PATCH',
+      body: JSON.stringify({ duplicateOfId }),
+    }),
+  getReportsQueue: (departmentId?: string) =>
+    fetchApi<any[]>(
+      `/staff/reports${departmentId ? `?departmentId=${departmentId}` : ''}`,
+    ),
+  resolveReport: (
+    id: string,
+    data: { status: 'RESOLVED' | 'DISMISSED'; resolutionNotes?: string },
+  ) =>
+    fetchApi<any>(`/staff/reports/${id}/resolve`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  getModerationLogs: (departmentId?: string) =>
+    fetchApi<any[]>(
+      `/staff/moderation-logs${departmentId ? `?departmentId=${departmentId}` : ''}`,
+    ),
+
   removeStaff: (membershipId: string) =>
     fetchApi<any>(`/staff/memberships/${membershipId}`, {
       method: 'DELETE',

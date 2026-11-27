@@ -10,9 +10,13 @@ import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import {
+  AlertTriangle,
+  Award,
   CheckCircle2,
   ExternalLink,
   FileEdit,
+  FolderGit2,
+  History,
   MessageSquare,
   PlusCircle,
   Send,
@@ -26,7 +30,9 @@ import {
 export default function StaffDashboardPage() {
   const { user, isLoggedIn, isPlatformAdmin, isDeptAdmin, isMentor, isModerator } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<'revisions' | 'questions' | 'staff'>('revisions');
+  const [activeTab, setActiveTab] = useState<
+    'revisions' | 'questions' | 'submissions' | 'applications' | 'reports' | 'staff'
+  >('revisions');
   const [actionMessage, setActionMessage] = useState('');
   const [actionError, setActionError] = useState('');
 
@@ -54,6 +60,25 @@ export default function StaffDashboardPage() {
   const [selectedMentorId, setSelectedMentorId] = useState('');
   const [spamQId, setSpamQId] = useState<string | null>(null);
   const [spamReason, setSpamReason] = useState('');
+  const [dupQId, setDupQId] = useState<string | null>(null);
+  const [dupTargetId, setDupTargetId] = useState('');
+
+  // V2: Submissions Review State
+  const [submissionsQueue, setSubmissionsQueue] = useState<any[]>([]);
+  const [reviewingSubId, setReviewingSubId] = useState<string | null>(null);
+  const [reviewVersionId, setReviewVersionId] = useState('');
+  const [reviewDecision, setReviewDecision] = useState<'CHANGES_REQUESTED' | 'APPROVED'>(
+    'CHANGES_REQUESTED',
+  );
+  const [reviewFeedbackBody, setReviewFeedbackBody] = useState('');
+
+  // V2: Mentor Applications Queue State
+  const [applicationsQueue, setApplicationsQueue] = useState<any[]>([]);
+  const [decisionNotesMap, setDecisionNotesMap] = useState<Record<string, string>>({});
+
+  // V2: Reports & Moderation Logs
+  const [reportsQueue, setReportsQueue] = useState<any[]>([]);
+  const [moderationLogs, setModerationLogs] = useState<any[]>([]);
 
   // Staff & Departments State
   const [memberships, setMemberships] = useState<any[]>([]);
@@ -65,16 +90,24 @@ export default function StaffDashboardPage() {
 
   const loadData = async () => {
     try {
-      const [revs, qs, members, depts] = await Promise.all([
+      const [revs, qs, members, depts, subs, apps, reps, logs] = await Promise.all([
         api.getRevisions().catch(() => []),
         api.getQuestionsQueue().catch(() => []),
         api.getMemberships().catch(() => []),
         api.getDepartments().catch(() => []),
+        api.getSubmissionsQueue().catch(() => []),
+        api.getMentorApplicationsQueue().catch(() => []),
+        api.getReportsQueue().catch(() => []),
+        api.getModerationLogs().catch(() => []),
       ]);
       setRevisions(revs);
       setQuestionsQueue(qs);
       setMemberships(members);
       setDepartments(depts);
+      setSubmissionsQueue(subs);
+      setApplicationsQueue(apps);
+      setReportsQueue(reps);
+      setModerationLogs(logs);
 
       const allTracks = depts.flatMap((d: any) => d.tracks || []);
       if (allTracks.length > 0 && !draftTrackId) {
@@ -134,7 +167,7 @@ export default function StaffDashboardPage() {
           resourceUrl: s.resourceUrl,
         })),
       });
-      setActionMessage('নতুন গাইড ড্রাফট সফলভাবে তৈরি হয়েছে! পাবলিশ হওয়ার আগ পর্যন্ত এটি প্রাইভেট থাকবে।');
+      setActionMessage('নতুন গাইড ড্রাফট সফলভাবে তৈরি হয়েছে!');
       setShowCreateDraft(false);
       await loadData();
     } catch (err: any) {
@@ -145,29 +178,25 @@ export default function StaffDashboardPage() {
   };
 
   const handleSubmitForReview = async (revId: string) => {
-    setActionMessage('');
-    setActionError('');
     try {
       await api.submitRevision(revId);
-      setActionMessage('ড্রাফটটি ডিপার্টমেন্ট অ্যাডমিনের রিভিউয়ের জন্য জমা দেওয়া হয়েছে।');
+      setActionMessage('ড্রাফটটি রিভিউয়ের জন্য জমা দেওয়া হয়েছে।');
       await loadData();
     } catch (err: any) {
-      setActionError(err.message || 'সাবমিট করতে সমস্যা হয়েছে');
+      setActionError(err.message);
     }
   };
 
   const handleRequestChanges = async (revId: string) => {
     if (!reviewNotesText.trim()) return;
-    setActionMessage('');
-    setActionError('');
     try {
       await api.requestChanges(revId, reviewNotesText.trim());
-      setActionMessage('রিভিশনটিতে পরিবর্তনের অনুরোধ (Changes Requested) রেকর্ড করা হয়েছে।');
+      setActionMessage('রিভিশনটিতে পরিবর্তনের অনুরোধ রেকর্ড করা হয়েছে।');
       setRequestChangesId(null);
       setReviewNotesText('');
       await loadData();
     } catch (err: any) {
-      setActionError(err.message || 'পরিবর্তনের অনুরোধ পাঠাতে সমস্যা হয়েছে');
+      setActionError(err.message);
     }
   };
 
@@ -189,8 +218,6 @@ export default function StaffDashboardPage() {
   const handleSubmitAnswer = async (qId: string) => {
     if (!answerText.trim()) return;
     setIsSubmittingAnswer(true);
-    setActionMessage('');
-    setActionError('');
     try {
       await api.answerQuestion(qId, answerText.trim());
       setActionMessage('প্রশ্নের উত্তর সফলভাবে জমা হয়েছে!');
@@ -198,7 +225,7 @@ export default function StaffDashboardPage() {
       setAnswerText('');
       await loadData();
     } catch (err: any) {
-      setActionError(err.message || 'উত্তর জমা দিতে ব্যর্থ হয়েছে');
+      setActionError(err.message);
     } finally {
       setIsSubmittingAnswer(false);
     }
@@ -213,7 +240,7 @@ export default function StaffDashboardPage() {
       setSelectedMentorId('');
       await loadData();
     } catch (err: any) {
-      setActionError(err.message || 'অ্যাসাইন করতে সমস্যা হয়েছে');
+      setActionError(err.message);
     }
   };
 
@@ -226,7 +253,74 @@ export default function StaffDashboardPage() {
       setSpamReason('');
       await loadData();
     } catch (err: any) {
-      setActionError(err.message || 'স্প্যাম ফ্ল্যাগ করতে সমস্যা হয়েছে');
+      setActionError(err.message);
+    }
+  };
+
+  const handleMarkDuplicate = async (qId: string) => {
+    if (!dupTargetId) return;
+    try {
+      await api.markDuplicateQuestion(qId, dupTargetId);
+      setActionMessage('প্রশ্নটিকে ডুপ্লিকেট হিসেবে লিংক করা হয়েছে');
+      setDupQId(null);
+      setDupTargetId('');
+      await loadData();
+    } catch (err: any) {
+      setActionError(err.message);
+    }
+  };
+
+  const handleSubmissionFeedback = async (subId: string) => {
+    if (!reviewVersionId || !reviewFeedbackBody.trim()) return;
+    try {
+      await api.addSubmissionFeedback(subId, {
+        versionId: reviewVersionId,
+        decision: reviewDecision,
+        body: reviewFeedbackBody.trim(),
+      });
+      setActionMessage('প্রজেক্ট ফিডব্যাক পাঠানো হয়েছে এবং শিক্ষার্থীকে নোটিফিকেশন দেওয়া হয়েছে!');
+      setReviewingSubId(null);
+      setReviewFeedbackBody('');
+      await loadData();
+    } catch (err: any) {
+      setActionError(err.message || 'ফিডব্যাক দিতে সমস্যা হয়েছে');
+    }
+  };
+
+  const handleDecideApplication = async (
+    appId: string,
+    decision: 'APPROVED' | 'REJECTED',
+  ) => {
+    try {
+      await api.decideMentorApplication(appId, {
+        decision,
+        decisionNotes: decisionNotesMap[appId] || undefined,
+      });
+      setActionMessage(
+        decision === 'APPROVED'
+          ? 'মেন্টর আবেদন অনুমোদিত হয়েছে এবং মেম্বারশিপ যুক্ত হয়েছে!'
+          : 'মেন্টর আবেদন প্রত্যাখ্যান করা হয়েছে।',
+      );
+      await loadData();
+    } catch (err: any) {
+      setActionError(err.message);
+    }
+  };
+
+  const handleResolveReport = async (
+    reportId: string,
+    status: 'RESOLVED' | 'DISMISSED',
+  ) => {
+    try {
+      await api.resolveReport(reportId, {
+        status,
+        resolutionNotes:
+          status === 'RESOLVED' ? 'মডারেটর কর্তৃক যাচাই ও সমাধানকৃত' : 'অপ্রাসঙ্গিক রিপোর্ট বাতিল',
+      });
+      setActionMessage('রিপোর্ট স্ট্যাটাস আপডেট করা হয়েছে এবং মডারেশন হিস্টোরিতে যুক্ত হয়েছে।');
+      await loadData();
+    } catch (err: any) {
+      setActionError(err.message);
     }
   };
 
@@ -234,39 +328,33 @@ export default function StaffDashboardPage() {
     e.preventDefault();
     if (!newStaffEmail) return;
     setIsAppointing(true);
-    setActionMessage('');
-    setActionError('');
     try {
       const defaultDept = departments[0]?.id;
       if (!defaultDept) throw new Error('No department available');
-
       await api.appointStaff({
         departmentId: defaultDept,
         email: newStaffEmail,
         role: newStaffRole,
         expertise: newStaffExpertise || undefined,
       });
-
       setActionMessage('স্টাফ সদস্য সফলভাবে নিযুক্ত হয়েছেন!');
       setNewStaffEmail('');
       setNewStaffExpertise('');
       await loadData();
     } catch (err: any) {
-      setActionError(err.message || 'স্টাফ নিয়োগ ব্যর্থ হয়েছে');
+      setActionError(err.message);
     } finally {
       setIsAppointing(false);
     }
   };
 
   const handleRemoveStaff = async (membershipId: string) => {
-    setActionMessage('');
-    setActionError('');
     try {
       await api.removeStaff(membershipId);
-      setActionMessage('স্টাফ মেম্বারশিপ সফলভাবে অপসারণ করা হয়েছে।');
+      setActionMessage('স্টাফ মেম্বারশিপ অপসারণ করা হয়েছে।');
       await loadData();
     } catch (err: any) {
-      setActionError(err.message || 'অপসারণ করতে সমস্যা হয়েছে');
+      setActionError(err.message);
     }
   };
 
@@ -294,34 +382,26 @@ export default function StaffDashboardPage() {
         <div>
           <div className="flex items-center space-x-2 text-purple-700 font-bold text-xs mb-1">
             <ShieldCheck className="w-4 h-4" />
-            <span>ডিপার্টমেন্ট অপারেশনস ও এডিটোরিয়াল কিউ</span>
+            <span>ডিপার্টমেন্ট অপারেশনস, মেন্টরশিপ ও মডারেশন কিউ (V2)</span>
           </div>
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900">
-            স্টাফ ড্যাশবোর্ড
-          </h1>
+          <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900">স্টাফ ড্যাশবোর্ড</h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
             স্বাগতম, <strong>{user?.name}</strong> •{' '}
             {isPlatformAdmin ? 'প্ল্যাটফর্ম অ্যাডমিন' : user?.memberships[0]?.role || 'স্টাফ'}
           </p>
         </div>
 
-        <div className="flex items-center space-x-2">
-          <Badge variant="purple" className="px-3 py-1">
-            {isPlatformAdmin
-              ? 'গ্লোবাল প্ল্যাটফর্ম স্কোপ'
-              : `${user?.memberships[0]?.departmentName || 'কম্পিউটার'} ডিপার্টমেন্ট স্কোপ`}
-          </Badge>
-        </div>
+        <Badge variant="purple" className="px-3 py-1 self-start sm:self-auto">
+          {isPlatformAdmin
+            ? 'গ্লোবাল প্ল্যাটফর্ম স্কোপ'
+            : `${user?.memberships[0]?.departmentName || 'কম্পিউটার'} ডিপার্টমেন্ট স্কোপ`}
+        </Badge>
       </div>
 
-      {/* Global Alerts */}
       {actionMessage && (
         <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-bold flex items-center justify-between">
           <span>{actionMessage}</span>
-          <button
-            onClick={() => setActionMessage('')}
-            className="cursor-pointer text-emerald-700 font-bold ml-2"
-          >
+          <button onClick={() => setActionMessage('')} className="cursor-pointer font-bold ml-2">
             ✕
           </button>
         </div>
@@ -329,65 +409,45 @@ export default function StaffDashboardPage() {
       {actionError && (
         <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm font-bold flex items-center justify-between">
           <span>{actionError}</span>
-          <button
-            onClick={() => setActionError('')}
-            className="cursor-pointer text-red-700 font-bold ml-2"
-          >
+          <button onClick={() => setActionError('')} className="cursor-pointer font-bold ml-2">
             ✕
           </button>
         </div>
       )}
 
-      {/* Role-Based Tabs Navigation */}
+      {/* Tabs Navigation */}
       <div className="flex border-b border-slate-200 gap-2 sm:gap-4 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab('revisions')}
-          className={`cursor-pointer pb-3 px-3 sm:px-4 text-xs sm:text-sm font-extrabold border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === 'revisions'
-              ? 'border-purple-700 text-purple-700'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          গাইড পাবলিশিং কিউ ({revisions.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab('questions')}
-          className={`cursor-pointer pb-3 px-3 sm:px-4 text-xs sm:text-sm font-extrabold border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === 'questions'
-              ? 'border-purple-700 text-purple-700'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          প্রশ্ন ট্রিয়াজ ও উত্তর কিউ ({questionsQueue.length})
-        </button>
-
-        {(isPlatformAdmin || isDeptAdmin()) && (
-          <button
-            onClick={() => setActiveTab('staff')}
-            className={`cursor-pointer pb-3 px-3 sm:px-4 text-xs sm:text-sm font-extrabold border-b-2 transition-colors whitespace-nowrap ${
-              activeTab === 'staff'
-                ? 'border-purple-700 text-purple-700'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            স্টাফ ও মেন্টর ব্যবস্থাপনা ({memberships.length})
-          </button>
-        )}
+        {[
+          { id: 'revisions', label: `গাইড পাবলিশিং (${revisions.length})` },
+          { id: 'submissions', label: `প্রজেক্ট রিভিউ (${submissionsQueue.length})`, show: isMentor() || isDeptAdmin() || isPlatformAdmin },
+          { id: 'applications', label: `মেন্টর আবেদন (${applicationsQueue.length})`, show: isDeptAdmin() || isPlatformAdmin },
+          { id: 'questions', label: `প্রশ্ন ট্রিয়াজ (${questionsQueue.length})` },
+          { id: 'reports', label: `রিপোর্ট ও হিস্টোরি (${reportsQueue.length})`, show: isModerator() || isDeptAdmin() || isPlatformAdmin },
+          { id: 'staff', label: `স্টাফ টিম (${memberships.length})`, show: isDeptAdmin() || isPlatformAdmin },
+        ]
+          .filter((t) => t.show !== false)
+          .map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setActiveTab(t.id as any)}
+              className={`cursor-pointer pb-3 px-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors whitespace-nowrap ${
+                activeTab === t.id
+                  ? 'border-purple-700 text-purple-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
       </div>
 
-      {/* TAB 1: Guide Revisions Queue */}
+      {/* TAB 1: Guide Revisions */}
       {activeTab === 'revisions' && (
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-900">
-                রোডম্যাপ ও গাইডলাইন ড্রাফট / পাবলিশিং কিউ
-              </h2>
-              <p className="text-xs text-slate-600">
-                নতুন ড্রাফট পাবলিশ না হওয়া পর্যন্ত পুরাতন পাবলিক ভার্সনটি অপরিবর্তিত থাকে।
-              </p>
-            </div>
+            <h2 className="text-lg font-extrabold text-slate-900">
+              রোডম্যাপ ও গাইডলাইন ড্রাফট / পাবলিশিং কিউ
+            </h2>
             {(isMentor() || isDeptAdmin() || isPlatformAdmin) && (
               <Button
                 size="sm"
@@ -395,103 +455,35 @@ export default function StaffDashboardPage() {
                 onClick={() => {
                   const next = !showCreateDraft;
                   setShowCreateDraft(next);
-                  if (next && allTracks.length > 0) {
-                    handlePrefillDraftFromTrack(allTracks[0].id);
-                  }
+                  if (next && allTracks.length > 0) handlePrefillDraftFromTrack(allTracks[0].id);
                 }}
               >
                 <FileEdit className="w-4 h-4 mr-1.5" />
-                <span>{showCreateDraft ? 'ফর্ম বন্ধ করুন' : 'নতুন গাইড ড্রাফট তৈরি করুন'}</span>
+                <span>{showCreateDraft ? 'ফর্ম বন্ধ করুন' : 'নতুন গাইড ড্রাফট'}</span>
               </Button>
             )}
           </div>
 
-          {/* Create New Guide Draft Form */}
           {showCreateDraft && (
-            <Card className="border-2 border-purple-200 bg-white">
-              <CardHeader className="bg-purple-50/70 p-5">
-                <h3 className="text-base font-extrabold text-slate-900">
-                  নতুন গাইড রিভিশন ড্রাফট তৈরি করুন
-                </h3>
-              </CardHeader>
+            <Card className="border-2 border-purple-200">
               <CardContent className="p-5">
                 <form onSubmit={handleCreateDraft} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-sm font-semibold text-slate-800">
-                      ট্র্যাক নির্বাচন করুন
-                    </label>
-                    <select
-                      value={draftTrackId}
-                      onChange={(e) => handlePrefillDraftFromTrack(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white"
-                      required
-                    >
-                      {allTracks.map((t: any) => (
-                        <option key={t.id} value={t.id}>
-                          {t.title}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Input
-                      label="গাইড শিরোনাম"
-                      value={draftTitle}
-                      onChange={(e) => setDraftTitle(e.target.value)}
-                      required
-                    />
-                    <Input
-                      label="প্রথম প্র্যাকটিক্যাল টাস্কের শিরোনাম"
-                      value={draftTaskTitle}
-                      onChange={(e) => setDraftTaskTitle(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <Textarea
-                    label="ট্র্যাক সারাংশ"
-                    value={draftSummary}
-                    onChange={(e) => setDraftSummary(e.target.value)}
-                    rows={2}
-                    required
-                  />
-
-                  <Textarea
-                    label="প্র্যাকটিক্যাল টাস্কের বিস্তারিত বিবরণ"
-                    value={draftTaskDesc}
-                    onChange={(e) => setDraftTaskDesc(e.target.value)}
-                    rows={3}
-                    required
-                  />
-
-                  <Textarea
-                    label="টাস্ক যাচাইয়ের মানদণ্ড (প্রতি লাইনে একটি)"
-                    value={draftCriteria}
-                    onChange={(e) => setDraftCriteria(e.target.value)}
-                    rows={3}
-                    required
-                  />
-
-                  <Input
-                    label="পোর্টফোলিও ফলাফল (Portfolio Outcome)"
-                    value={draftOutcome}
-                    onChange={(e) => setDraftOutcome(e.target.value)}
-                    required
-                  />
-
-                  <div className="flex justify-end space-x-2 pt-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setShowCreateDraft(false)}
-                    >
-                      বাতিল
-                    </Button>
-                    <Button type="submit" variant="primary" isLoading={isCreatingDraft}>
-                      ড্রাফট সংরক্ষণ করুন
-                    </Button>
-                  </div>
+                  <select
+                    value={draftTrackId}
+                    onChange={(e) => handlePrefillDraftFromTrack(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white"
+                  >
+                    {allTracks.map((t: any) => (
+                      <option key={t.id} value={t.id}>{t.title}</option>
+                    ))}
+                  </select>
+                  <Input label="গাইড শিরোনাম" value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} required />
+                  <Textarea label="সারাংশ" value={draftSummary} onChange={(e) => setDraftSummary(e.target.value)} rows={2} required />
+                  <Input label="টাস্ক শিরোনাম" value={draftTaskTitle} onChange={(e) => setDraftTaskTitle(e.target.value)} required />
+                  <Textarea label="টাস্ক বিবরণ" value={draftTaskDesc} onChange={(e) => setDraftTaskDesc(e.target.value)} rows={2} required />
+                  <Textarea label="যাচাই মানদণ্ড" value={draftCriteria} onChange={(e) => setDraftCriteria(e.target.value)} rows={2} required />
+                  <Input label="পোর্টফোলিও আউটকাম" value={draftOutcome} onChange={(e) => setDraftOutcome(e.target.value)} required />
+                  <Button type="submit" variant="primary" isLoading={isCreatingDraft}>সংরক্ষণ করুন</Button>
                 </form>
               </CardContent>
             </Card>
@@ -499,52 +491,25 @@ export default function StaffDashboardPage() {
 
           <div className="space-y-4">
             {revisions.map((rev) => (
-              <Card key={rev.id} className="border-slate-200 p-5 space-y-4">
+              <Card key={rev.id} className="p-5 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="purple">{rev.track?.department?.name || 'কম্পিউটার'}</Badge>
-                      <Badge
-                        variant={
-                          rev.status === 'PUBLISHED'
-                            ? 'green'
-                            : rev.status === 'SUBMITTED'
-                              ? 'blue'
-                              : rev.status === 'CHANGES_REQUESTED'
-                                ? 'amber'
-                                : 'slate'
-                        }
-                      >
-                        {rev.status}
-                      </Badge>
-                      <span className="text-xs font-extrabold text-slate-600">
-                        ভার্সন: v{rev.version}
-                      </span>
+                      <Badge variant="purple">{rev.track?.department?.name}</Badge>
+                      <Badge variant={rev.status === 'PUBLISHED' ? 'green' : 'amber'}>{rev.status}</Badge>
+                      <span className="text-xs font-bold text-slate-600">v{rev.version}</span>
                     </div>
-                    <h3 className="text-lg font-extrabold text-slate-900">{rev.title}</h3>
-                    <p className="text-xs sm:text-sm text-slate-600">{rev.summary}</p>
+                    <h3 className="text-base font-extrabold text-slate-900">{rev.title}</h3>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     {rev.status === 'DRAFT' && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => handleSubmitForReview(rev.id)}
-                      >
-                        রিভিউয়ের জন্য জমা দিন
+                      <Button size="sm" variant="secondary" onClick={() => handleSubmitForReview(rev.id)}>
+                        সাবমিট করুন
                       </Button>
                     )}
-
                     {(isPlatformAdmin || isDeptAdmin()) && rev.status !== 'PUBLISHED' && (
                       <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            setRequestChangesId(requestChangesId === rev.id ? null : rev.id)
-                          }
-                        >
+                        <Button size="sm" variant="outline" onClick={() => setRequestChangesId(rev.id)}>
                           পরিবর্তন অনুরোধ
                         </Button>
                         <Button
@@ -553,272 +518,387 @@ export default function StaffDashboardPage() {
                           onClick={() => handlePublish(rev.id, rev.version)}
                           isLoading={isPublishing === rev.id}
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                          <span>পাবলিশ করুন (v{rev.version})</span>
+                          পাবলিশ করুন (v{rev.version})
                         </Button>
                       </>
                     )}
-
-                    <Link
-                      href={`/departments/computer/tracks/${rev.track?.slug}`}
-                      className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 inline-flex items-center space-x-1"
-                    >
-                      <span>লাইভ গাইড</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </Link>
                   </div>
                 </div>
-
                 {requestChangesId === rev.id && (
-                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
-                    <Textarea
-                      label="পরিবর্তনের নির্দেশনা (Review Notes)"
-                      placeholder="লেখককে কী কী সংশোধন করতে হবে তা উল্লেখ করুন..."
-                      value={reviewNotesText}
-                      onChange={(e) => setReviewNotesText(e.target.value)}
-                      rows={2}
-                    />
-                    <div className="flex justify-end space-x-2">
-                      <Button size="sm" variant="ghost" onClick={() => setRequestChangesId(null)}>
-                        বাতিল
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => handleRequestChanges(rev.id)}
-                      >
-                        নির্দেশনা পাঠান
-                      </Button>
-                    </div>
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+                    <Textarea label="নোট" value={reviewNotesText} onChange={(e) => setReviewNotesText(e.target.value)} rows={2} />
+                    <Button size="sm" onClick={() => handleRequestChanges(rev.id)}>পাঠান</Button>
                   </div>
                 )}
-
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-xs space-y-1">
-                  <div>
-                    <span className="font-bold text-slate-800">প্রথম প্র্যাকটিক্যাল টাস্ক:</span>{' '}
-                    <span className="text-slate-700">{rev.taskTitle}</span>
-                  </div>
-                  <div className="text-slate-500">
-                    পোর্টফোলিও আউটকাম: {rev.portfolioOutcome}
-                  </div>
-                  {rev.reviewNotes && (
-                    <div className="text-purple-800 font-medium pt-1">
-                      রিভিউ নোট: {rev.reviewNotes}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 pt-2 border-t border-slate-100">
-                  <div>লেখক: {rev.author?.name || 'মেন্টর'}</div>
-                  {rev.publishedAt && (
-                    <div>
-                      পাবলিশ তারিখ:{' '}
-                      {new Date(rev.publishedAt).toLocaleDateString('bn-BD', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      })}
-                    </div>
-                  )}
-                </div>
               </Card>
             ))}
           </div>
         </div>
       )}
 
-      {/* TAB 2: Questions Queue & Triage */}
-      {activeTab === 'questions' && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-extrabold text-slate-900">
-              শিক্ষার্থীদের প্রশ্ন ট্রিয়াজ ও উত্তর কিউ
-            </h2>
-            <span className="text-xs text-slate-500">
-              মডারেটর মেন্টরকে অ্যাসাইন করবেন এবং মেন্টররা উত্তর প্রদান করবেন।
-            </span>
-          </div>
+      {/* TAB 2 (V2): Project Submissions Review Queue */}
+      {activeTab === 'submissions' && (
+        <div className="space-y-4">
+          <h2 className="text-lg font-extrabold text-slate-900 flex items-center space-x-2">
+            <FolderGit2 className="w-5 h-5 text-purple-700" />
+            <span>শিক্ষার্থীদের প্রজেক্ট সাবমিশন রিভিউ কিউ</span>
+          </h2>
 
-          <div className="space-y-4">
-            {questionsQueue.map((q) => (
-              <Card key={q.id} className="border-slate-200 p-5 space-y-4">
+          {submissionsQueue.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-slate-500">কোনো প্রজেক্ট সাবমিশন নেই।</Card>
+          ) : (
+            submissionsQueue.map((sub) => {
+              const latestVer = sub.versions?.[0];
+              return (
+                <Card key={sub.id} className="p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="purple">{sub.track?.title}</Badge>
+                        <Badge variant="slate">ভার্সন v{sub.currentVersion}</Badge>
+                        <Badge variant={sub.status === 'APPROVED' ? 'green' : 'amber'}>{sub.status}</Badge>
+                      </div>
+                      <div className="text-sm font-extrabold text-slate-900">
+                        শিক্ষার্থী: {sub.student?.name} ({sub.student?.email})
+                      </div>
+                      {latestVer && (
+                        <div className="text-xs text-slate-600 space-y-1">
+                          <p>{latestVer.notes}</p>
+                          <a
+                            href={latestVer.projectUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center space-x-1 text-purple-700 font-bold hover:underline"
+                          >
+                            <span>সোর্স কোড (v{latestVer.version})</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center space-x-2">
+                      <Link href={`/submissions/${sub.id}`}>
+                        <Button size="sm" variant="outline">পূর্ণ ইতিহাস</Button>
+                      </Link>
+                      {latestVer && (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => {
+                            setReviewingSubId(reviewingSubId === sub.id ? null : sub.id);
+                            setReviewVersionId(latestVer.id);
+                          }}
+                        >
+                          রিভিউ / ফিডব্যাক দিন
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  {reviewingSubId === sub.id && (
+                    <div className="p-4 rounded-xl bg-purple-50/70 border border-purple-200 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-800 mb-1">ভার্সন নির্বাচন</label>
+                          <select
+                            value={reviewVersionId}
+                            onChange={(e) => setReviewVersionId(e.target.value)}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                          >
+                            {sub.versions?.map((v: any) => (
+                              <option key={v.id} value={v.id}>ভার্সন v{v.version}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-800 mb-1">সিদ্ধান্ত</label>
+                          <select
+                            value={reviewDecision}
+                            onChange={(e) => setReviewDecision(e.target.value as any)}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                          >
+                            <option value="CHANGES_REQUESTED">সংশোধন প্রয়োজন (CHANGES_REQUESTED)</option>
+                            <option value="APPROVED">অনুমোদিত (APPROVED)</option>
+                          </select>
+                        </div>
+                      </div>
+                      <Textarea
+                        label="মেন্টর ফিডব্যাক"
+                        placeholder="কোড স্ট্রাকচার, রেসপন্সিভনেস বা পরবর্তী করণীয় সম্পর্কে ফিডব্যাক লিখুন..."
+                        value={reviewFeedbackBody}
+                        onChange={(e) => setReviewFeedbackBody(e.target.value)}
+                        rows={3}
+                      />
+                      <div className="flex justify-end space-x-2">
+                        <Button size="sm" variant="ghost" onClick={() => setReviewingSubId(null)}>বাতিল</Button>
+                        <Button size="sm" variant="primary" onClick={() => handleSubmissionFeedback(sub.id)}>
+                          ফিডব্যাক পাঠান
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </Card>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* TAB 3 (V2): Mentor Applications Queue */}
+      {activeTab === 'applications' && (isPlatformAdmin || isDeptAdmin()) && (
+        <div className="space-y-4">
+          <h2 className="text-lg font-extrabold text-slate-900 flex items-center space-x-2">
+            <Award className="w-5 h-5 text-purple-700" />
+            <span>মেন্টর আবেদন পর্যালোচনা কিউ</span>
+          </h2>
+
+          {applicationsQueue.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-slate-500">কোনো মেন্টর আবেদন নেই।</Card>
+          ) : (
+            applicationsQueue.map((app) => (
+              <Card key={app.id} className="p-5 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="purple">{q.track?.title}</Badge>
+                      <Badge variant="purple">{app.department?.name}</Badge>
                       <Badge
                         variant={
-                          q.status === 'ANSWERED'
+                          app.status === 'APPROVED'
                             ? 'green'
-                            : q.status === 'ASSIGNED'
-                              ? 'blue'
-                              : q.status === 'SPAM'
-                                ? 'red'
-                                : 'amber'
+                            : app.status === 'REJECTED'
+                              ? 'red'
+                              : 'amber'
                         }
                       >
-                        {q.status === 'ANSWERED'
-                          ? 'উত্তর প্রদান সম্পন্ন'
-                          : q.status === 'ASSIGNED'
-                            ? 'মেন্টরকে অ্যাসাইন করা হয়েছে'
-                            : q.status === 'SPAM'
-                              ? 'স্প্যাম (লুকানো)'
-                              : 'নতুন প্রশ্ন'}
+                        {app.status}
                       </Badge>
-                      <span className="text-xs text-slate-400">
-                        {new Date(q.createdAt).toLocaleDateString('bn-BD')}
-                      </span>
                     </div>
-
-                    <h3 className="text-base font-extrabold text-slate-900">{q.title}</h3>
-                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{q.body}</p>
-
-                    {q.projectUrl && (
-                      <a
-                        href={q.projectUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center space-x-1 text-xs font-bold text-purple-700 hover:text-purple-900"
-                      >
-                        <span>প্রজেক্ট কোড লিংক</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {(isMentor() || isDeptAdmin() || isPlatformAdmin) && (
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => {
-                          setAnsweringQId(answeringQId === q.id ? null : q.id);
-                          setAnswerText('');
-                        }}
-                      >
-                        <MessageSquare className="w-3.5 h-3.5 mr-1" />
-                        <span>উত্তর দিন</span>
-                      </Button>
-                    )}
-
-                    {(isModerator() || isDeptAdmin() || isPlatformAdmin) && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setAssigningQId(assigningQId === q.id ? null : q.id)}
-                      >
-                        <UserCheck className="w-3.5 h-3.5 mr-1" />
-                        <span>মেন্টর অ্যাসাইন</span>
-                      </Button>
-                    )}
-
-                    {(isModerator() || isDeptAdmin() || isPlatformAdmin) && q.status !== 'SPAM' && (
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={() => setSpamQId(spamQId === q.id ? null : q.id)}
-                      >
-                        <span>স্প্যাম</span>
-                      </Button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-2 border-t border-slate-100">
-                  <div>
-                    প্রশ্নকারী: <strong>{q.student?.name}</strong> ({q.student?.email})
-                  </div>
-                  <div>
-                    দায়িত্বপ্রাপ্ত মেন্টর:{' '}
-                    <strong className="text-slate-800">
-                      {q.assignedMentor ? q.assignedMentor.name : 'এখনো অ্যাসাইন হয়নি'}
-                    </strong>
-                  </div>
-                </div>
-
-                {answeringQId === q.id && (
-                  <div className="p-4 rounded-xl bg-purple-50/70 border border-purple-200 space-y-3">
-                    <Textarea
-                      label="মেন্টর উত্তর লিখুন"
-                      placeholder="শিক্ষার্থীকে স্পষ্ট ও প্র্যাকটিক্যাল সমাধান দিন..."
-                      value={answerText}
-                      onChange={(e) => setAnswerText(e.target.value)}
-                      rows={3}
-                    />
-                    <div className="flex justify-end space-x-2">
-                      <Button size="sm" variant="ghost" onClick={() => setAnsweringQId(null)}>
-                        বাতিল
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => handleSubmitAnswer(q.id)}
-                        isLoading={isSubmittingAnswer}
-                      >
-                        <Send className="w-3.5 h-3.5 mr-1" />
-                        <span>উত্তর পোস্ট করুন</span>
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {assigningQId === q.id && (
-                  <div className="p-4 rounded-xl bg-slate-100 border border-slate-200 space-y-3">
-                    <label className="block text-xs font-extrabold text-slate-900">
-                      এই প্রশ্নের জন্য ডিপার্টমেন্ট মেন্টর নির্বাচন করুন:
-                    </label>
-                    <select
-                      value={selectedMentorId}
-                      onChange={(e) => setSelectedMentorId(e.target.value)}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+                    <h3 className="text-base font-extrabold text-slate-900">
+                      {app.applicant?.name} ({app.applicant?.email})
+                    </h3>
+                    <div className="text-xs font-bold text-purple-800">দক্ষতা: {app.expertise}</div>
+                    <p className="text-xs text-slate-700">{app.motivation}</p>
+                    <a
+                      href={app.workSampleUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center space-x-1 text-xs font-bold text-purple-700 hover:underline"
                     >
-                      <option value="">মেন্টর বেছে নিন...</option>
-                      {departmentMentors.map((m) => (
-                        <option key={m.user.id} value={m.user.id}>
-                          {m.user.name} ({m.expertise || 'মেন্টর'})
-                        </option>
-                      ))}
-                    </select>
-                    <div className="flex justify-end space-x-2">
-                      <Button size="sm" variant="ghost" onClick={() => setAssigningQId(null)}>
-                        বাতিল
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => handleAssignQuestion(q.id)}
-                      >
-                        অ্যাসাইন কনফার্ম করুন
-                      </Button>
-                    </div>
+                      <span>কাজের নমুনা দেখুন</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
                   </div>
-                )}
 
-                {spamQId === q.id && (
-                  <div className="p-4 rounded-xl bg-red-50 border border-red-200 space-y-3">
-                    <Input
-                      label="স্প্যাম হিসেবে লুকানোর কারণ লিপিবদ্ধ করুন"
-                      placeholder="কারণ (যেমন: অপ্রাসঙ্গিক বিজ্ঞাপন / অবমাননাকর পোস্ট)..."
-                      value={spamReason}
-                      onChange={(e) => setSpamReason(e.target.value)}
-                    />
-                    <div className="flex justify-end space-x-2">
-                      <Button size="sm" variant="ghost" onClick={() => setSpamQId(null)}>
+                  {app.status === 'PENDING' && (
+                    <div className="space-y-2 shrink-0 sm:w-64">
+                      <Input
+                        placeholder="সিদ্ধান্তের নোট (ঐচ্ছিক)"
+                        value={decisionNotesMap[app.id] || ''}
+                        onChange={(e) =>
+                          setDecisionNotesMap({ ...decisionNotesMap, [app.id]: e.target.value })
+                        }
+                      />
+                      <div className="flex space-x-2">
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          className="flex-1"
+                          onClick={() => handleDecideApplication(app.id, 'APPROVED')}
+                        >
+                          অনুমোদন দিন
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          className="flex-1"
+                          onClick={() => handleDecideApplication(app.id, 'REJECTED')}
+                        >
+                          প্রত্যাখ্যান
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: Questions Queue & Duplicate Links */}
+      {activeTab === 'questions' && (
+        <div className="space-y-4">
+          <h2 className="text-lg font-extrabold text-slate-900">
+            শিক্ষার্থীদের প্রশ্ন ট্রিয়াজ ও উত্তর কিউ
+          </h2>
+          {questionsQueue.map((q) => (
+            <Card key={q.id} className="p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="purple">{q.track?.title}</Badge>
+                    <Badge variant={q.status === 'ANSWERED' ? 'green' : 'amber'}>{q.status}</Badge>
+                  </div>
+                  <h3 className="text-base font-extrabold text-slate-900">{q.title}</h3>
+                  <p className="text-xs text-slate-700">{q.body}</p>
+                </div>
+
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  {(isMentor() || isDeptAdmin() || isPlatformAdmin) && (
+                    <Button size="sm" variant="primary" onClick={() => setAnsweringQId(q.id)}>
+                      <MessageSquare className="w-3.5 h-3.5 mr-1" />
+                      <span>উত্তর</span>
+                    </Button>
+                  )}
+                  {(isModerator() || isDeptAdmin() || isPlatformAdmin) && (
+                    <>
+                      <Button size="sm" variant="outline" onClick={() => setAssigningQId(q.id)}>
+                        মেন্টর অ্যাসাইন
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => setDupQId(q.id)}>
+                        ডুপ্লিকেট লিংক
+                      </Button>
+                      {q.status !== 'SPAM' && (
+                        <Button size="sm" variant="danger" onClick={() => setSpamQId(q.id)}>
+                          স্প্যাম
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {answeringQId === q.id && (
+                <div className="p-4 rounded-xl bg-purple-50 border border-purple-200 space-y-2">
+                  <Textarea value={answerText} onChange={(e) => setAnswerText(e.target.value)} rows={3} />
+                  <Button size="sm" onClick={() => handleSubmitAnswer(q.id)} isLoading={isSubmittingAnswer}>
+                    উত্তর পোস্ট করুন
+                  </Button>
+                </div>
+              )}
+
+              {assigningQId === q.id && (
+                <div className="p-4 rounded-xl bg-slate-100 space-y-2">
+                  <select
+                    value={selectedMentorId}
+                    onChange={(e) => setSelectedMentorId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border bg-white"
+                  >
+                    <option value="">মেন্টর বেছে নিন...</option>
+                    {departmentMentors.map((m) => (
+                      <option key={m.user.id} value={m.user.id}>{m.user.name}</option>
+                    ))}
+                  </select>
+                  <Button size="sm" onClick={() => handleAssignQuestion(q.id)}>অ্যাসাইন</Button>
+                </div>
+              )}
+
+              {dupQId === q.id && (
+                <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
+                  <select
+                    value={dupTargetId}
+                    onChange={(e) => setDupTargetId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border bg-white"
+                  >
+                    <option value="">মূল প্রশ্ন নির্বাচন করুন...</option>
+                    {questionsQueue
+                      .filter((other) => other.id !== q.id)
+                      .map((other) => (
+                        <option key={other.id} value={other.id}>{other.title}</option>
+                      ))}
+                  </select>
+                  <Button size="sm" onClick={() => handleMarkDuplicate(q.id)}>ডুপ্লিকেট লিংক সংরক্ষণ করুন</Button>
+                </div>
+              )}
+
+              {spamQId === q.id && (
+                <div className="p-4 rounded-xl bg-red-50 border border-red-200 space-y-2">
+                  <Input
+                    placeholder="স্প্যাম কারণ..."
+                    value={spamReason}
+                    onChange={(e) => setSpamReason(e.target.value)}
+                  />
+                  <Button size="sm" variant="danger" onClick={() => handleFlagSpam(q.id)}>লুকান</Button>
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* TAB 5 (V2): Reports & Moderation History */}
+      {activeTab === 'reports' && (isModerator() || isDeptAdmin() || isPlatformAdmin) && (
+        <div className="space-y-8">
+          <div className="space-y-4">
+            <h2 className="text-lg font-extrabold text-slate-900 flex items-center space-x-2">
+              <AlertTriangle className="w-5 h-5 text-amber-600" />
+              <span>রিপোর্ট করা কনটেন্ট কিউ ({reportsQueue.length})</span>
+            </h2>
+            {reportsQueue.length === 0 ? (
+              <Card className="p-8 text-center text-sm text-slate-500">কোনো পেন্ডিং রিপোর্ট নেই।</Card>
+            ) : (
+              reportsQueue.map((rep) => (
+                <Card key={rep.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center space-x-2">
+                      <Badge variant={rep.status === 'OPEN' ? 'amber' : 'green'}>{rep.status}</Badge>
+                      <span className="text-xs text-slate-500">রিপোর্টার: {rep.reporter?.name}</span>
+                    </div>
+                    <div className="text-sm font-bold text-slate-900">
+                      প্রশ্ন: {rep.question?.title || rep.targetType}
+                    </div>
+                    <p className="text-xs text-slate-600">কারণ: {rep.reason}</p>
+                  </div>
+                  {rep.status === 'OPEN' && (
+                    <div className="flex space-x-2">
+                      <Button size="sm" variant="primary" onClick={() => handleResolveReport(rep.id, 'RESOLVED')}>
+                        সমাধানকৃত
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => handleResolveReport(rep.id, 'DISMISSED')}>
                         বাতিল
                       </Button>
-                      <Button size="sm" variant="danger" onClick={() => handleFlagSpam(q.id)}>
-                        স্প্যাম হিসেবে লুকান
-                      </Button>
                     </div>
-                  </div>
-                )}
-              </Card>
-            ))}
+                  )}
+                </Card>
+              ))
+            )}
+          </div>
+
+          <div className="space-y-4">
+            <h2 className="text-lg font-extrabold text-slate-900 flex items-center space-x-2">
+              <History className="w-5 h-5 text-purple-700" />
+              <span>মডারেশন অডিট হিস্টোরি ({moderationLogs.length})</span>
+            </h2>
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                  <tr>
+                    <th className="py-3 px-4">অ্যাকশন</th>
+                    <th className="py-3 px-4">মডারেটর</th>
+                    <th className="py-3 px-4">বিস্তারিত</th>
+                    <th className="py-3 px-4">সময়</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {moderationLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="py-3 px-4 font-bold text-purple-800">{log.action}</td>
+                      <td className="py-3 px-4">{log.actor?.name}</td>
+                      <td className="py-3 px-4 text-slate-600">{log.details}</td>
+                      <td className="py-3 px-4 text-slate-400">
+                        {new Date(log.createdAt).toLocaleString('bn-BD')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
 
-      {/* TAB 3: Staff & Memberships Administration */}
+      {/* TAB 6: Staff & Memberships */}
       {activeTab === 'staff' && (isPlatformAdmin || isDeptAdmin()) && (
         <div className="space-y-8">
           <Card className="border-slate-200">
@@ -832,15 +912,13 @@ export default function StaffDashboardPage() {
               <form onSubmit={handleAppointStaff} className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Input
                   label="স্টাফের রেজিস্টার্ড ইমেইল"
-                  placeholder="mentor@example.com"
                   type="email"
                   value={newStaffEmail}
                   onChange={(e) => setNewStaffEmail(e.target.value)}
                   required
                 />
-
                 <div className="space-y-1.5">
-                  <label className="block text-sm font-semibold text-slate-800">পদবী (Role)</label>
+                  <label className="block text-sm font-semibold text-slate-800">পদবী</label>
                   <select
                     value={newStaffRole}
                     onChange={(e) => setNewStaffRole(e.target.value)}
@@ -848,87 +926,60 @@ export default function StaffDashboardPage() {
                   >
                     <option value="MENTOR">মেন্টর (MENTOR)</option>
                     <option value="MODERATOR">মডারেটর (MODERATOR)</option>
-                    {isPlatformAdmin && (
-                      <option value="DEPARTMENT_ADMIN">ডিপার্টমেন্ট অ্যাডমিন (ADMIN)</option>
-                    )}
+                    {isPlatformAdmin && <option value="DEPARTMENT_ADMIN">ডিপার্টমেন্ট অ্যাডমিন</option>}
                   </select>
                 </div>
-
                 <Input
-                  label="দক্ষতা বা স্পেশালাইজেশন (ঐচ্ছিক)"
-                  placeholder="Full-Stack Web Dev / CCNA"
+                  label="দক্ষতা (ঐচ্ছিক)"
                   value={newStaffExpertise}
                   onChange={(e) => setNewStaffExpertise(e.target.value)}
                 />
-
-                <div className="sm:col-span-3 flex justify-end pt-2">
+                <div className="sm:col-span-3 flex justify-end">
                   <Button type="submit" variant="primary" isLoading={isAppointing}>
-                    <PlusCircle className="w-4 h-4 mr-1.5" />
-                    <span>নিয়োগ নিশ্চিত করুন</span>
+                    নিয়োগ নিশ্চিত করুন
                   </Button>
                 </div>
               </form>
             </CardContent>
           </Card>
 
-          <div className="space-y-4">
-            <h3 className="text-base font-extrabold text-slate-900">বর্তমান স্টাফ ও মেন্টর তালিকা</h3>
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 uppercase tracking-wider text-[11px]">
-                  <tr>
-                    <th className="py-3.5 px-4">নাম ও ইমেইল</th>
-                    <th className="py-3.5 px-4">ডিপার্টমেন্ট</th>
-                    <th className="py-3.5 px-4">পদবী</th>
-                    <th className="py-3.5 px-4">দক্ষতা</th>
-                    <th className="py-3.5 px-4 text-right">অ্যাকশন</th>
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-700">
+                <tr>
+                  <th className="py-3 px-4">নাম ও ইমেইল</th>
+                  <th className="py-3 px-4">ডিপার্টমেন্ট</th>
+                  <th className="py-3 px-4">পদবী</th>
+                  <th className="py-3 px-4">দক্ষতা</th>
+                  <th className="py-3 px-4 text-right">অ্যাকশন</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {memberships.map((m) => (
+                  <tr key={m.id}>
+                    <td className="py-3 px-4">
+                      <Link href={`/mentors/${m.user?.id}`} className="font-bold text-slate-900 hover:text-purple-700">
+                        {m.user?.name}
+                      </Link>
+                      <div className="text-xs text-slate-500">{m.user?.email}</div>
+                    </td>
+                    <td className="py-3 px-4">{m.department?.name}</td>
+                    <td className="py-3 px-4"><Badge variant="purple">{m.role}</Badge></td>
+                    <td className="py-3 px-4 text-slate-600">{m.expertise || '—'}</td>
+                    <td className="py-3 px-4 text-right">
+                      {(isPlatformAdmin || m.role !== 'DEPARTMENT_ADMIN') && (
+                        <button
+                          onClick={() => handleRemoveStaff(m.id)}
+                          className="cursor-pointer p-1.5 text-slate-400 hover:text-red-600"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {memberships.map((m) => (
-                    <tr key={m.id} className="hover:bg-slate-50/80">
-                      <td className="py-3.5 px-4">
-                        <Link
-                          href={`/mentors/${m.user?.id}`}
-                          className="font-extrabold text-slate-900 hover:text-purple-700"
-                        >
-                          {m.user?.name}
-                        </Link>
-                        <div className="text-slate-500 text-xs">{m.user?.email}</div>
-                      </td>
-                      <td className="py-3.5 px-4 font-medium">{m.department?.name}</td>
-                      <td className="py-3.5 px-4">
-                        <Badge
-                          variant={
-                            m.role === 'MENTOR'
-                              ? 'purple'
-                              : m.role === 'DEPARTMENT_ADMIN'
-                                ? 'amber'
-                                : 'slate'
-                          }
-                        >
-                          {m.role}
-                        </Badge>
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600">
-                        {m.expertise || 'সাধারণ নির্দেশনা'}
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        {(isPlatformAdmin || m.role !== 'DEPARTMENT_ADMIN') && (
-                          <button
-                            onClick={() => handleRemoveStaff(m.id)}
-                            title="অপসারণ করুন"
-                            className="cursor-pointer p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

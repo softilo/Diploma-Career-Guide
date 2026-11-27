@@ -32,6 +32,8 @@ export default function CommunityPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [reportingQId, setReportingQId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('');
 
   const loadData = async () => {
     setIsLoading(true);
@@ -94,6 +96,18 @@ export default function CommunityPage() {
       setErrorMsg(err.message || 'প্রশ্ন পোস্ট করতে সমস্যা হয়েছে');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleReportQuestion = async (qId: string) => {
+    if (!reportReason.trim()) return;
+    try {
+      await api.reportQuestion(qId, reportReason.trim());
+      setSuccessMsg('রিপোর্টটি মডারেটরদের কাছে পাঠানো হয়েছে।');
+      setReportingQId(null);
+      setReportReason('');
+    } catch (err: any) {
+      setErrorMsg(err.message || 'রিপোর্ট পাঠাতে সমস্যা হয়েছে');
     }
   };
 
@@ -182,6 +196,17 @@ export default function CommunityPage() {
                       </span>
                     </div>
                     <h3 className="text-base font-extrabold text-slate-900">{q.title}</h3>
+                    {q.duplicateOf && (
+                      <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 font-semibold">
+                        ডুপ্লিকেট লিংক: মূল প্রশ্ন —{' '}
+                        <Link
+                          href={`/departments/computer/tracks/${q.duplicateOf.track?.slug || q.trackSlug}#question-${q.duplicateOf.id}`}
+                          className="underline font-extrabold"
+                        >
+                          {q.duplicateOf.title}
+                        </Link>
+                      </div>
+                    )}
                     <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{q.body}</p>
                     {q.projectUrl && (
                       <a
@@ -195,11 +220,34 @@ export default function CommunityPage() {
                       </a>
                     )}
                   </div>
-                  <div className="sm:text-right text-xs text-slate-500 shrink-0">
+                  <div className="sm:text-right text-xs text-slate-500 shrink-0 space-y-1">
                     <div>প্রশ্নকারী:</div>
                     <div className="font-bold text-slate-800">{q.student?.name}</div>
+                    {isLoggedIn && (
+                      <button
+                        type="button"
+                        onClick={() => setReportingQId(reportingQId === q.id ? null : q.id)}
+                        className="cursor-pointer text-[11px] font-semibold text-slate-400 hover:text-red-600"
+                      >
+                        রিপোর্ট করুন
+                      </button>
+                    )}
                   </div>
                 </div>
+
+                {reportingQId === q.id && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 space-y-2">
+                    <Input
+                      placeholder="রিপোর্টের কারণ লিখুন..."
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value)}
+                    />
+                    <div className="flex justify-end space-x-2">
+                      <Button size="sm" variant="ghost" onClick={() => setReportingQId(null)}>বাতিল</Button>
+                      <Button size="sm" variant="danger" onClick={() => handleReportQuestion(q.id)}>রিপোর্ট পাঠান</Button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Answers List */}
                 {q.answers && q.answers.length > 0 && (

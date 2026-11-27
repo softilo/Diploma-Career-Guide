@@ -127,6 +127,10 @@ export default function MentorProfilePage() {
                 <MessageSquare className="w-4 h-4 text-purple-700" />
                 <span>প্রদত্ত উত্তর: {profile.answers.length}টি</span>
               </span>
+              <span className="inline-flex items-center space-x-1">
+                <CheckCircle2 className="w-4 h-4 text-purple-700" />
+                <span>রিভিউকৃত প্রজেক্ট: {(profile as any)._count?.submissionFeedbacks || 0}টি</span>
+              </span>
             </div>
           </div>
         </CardContent>
