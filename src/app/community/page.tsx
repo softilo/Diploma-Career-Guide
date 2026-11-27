@@ -15,11 +15,10 @@ import {
   HelpCircle,
   MessageSquare,
   Send,
-  Sparkles,
 } from 'lucide-react';
 
 export default function CommunityPage() {
-  const { user, isLoggedIn } = useAuth();
+  const { isLoggedIn } = useAuth();
   const [questions, setQuestions] = useState<any[]>([]);
   const [tracks, setTracks] = useState<any[]>([]);
   const [selectedTrack, setSelectedTrack] = useState<string>('all');
@@ -44,7 +43,6 @@ export default function CommunityPage() {
         setFormTrackId(allTracks[0].id);
       }
 
-      // Fetch questions by getting published tracks guides
       const trackGuides = await Promise.all(
         allTracks.map((t) => api.getTrackGuide('computer', t.slug).catch(() => null)),
       );
@@ -58,7 +56,6 @@ export default function CommunityPage() {
         }
       });
 
-      // Sort by newest
       allQs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       setQuestions(allQs);
     } catch (err) {
@@ -88,7 +85,7 @@ export default function CommunityPage() {
         projectUrl: projectUrl.trim() || undefined,
       });
 
-      setSuccessMsg('আপনার প্রশ্নটি সফলভাবে জমা হয়েছে!');
+      setSuccessMsg('আপনার প্রশ্নটি সফলভাবে জমা হয়েছে! ডিপার্টমেন্ট মেন্টর শীঘ্রই উত্তর দেবেন।');
       setTitle('');
       setBody('');
       setProjectUrl('');
@@ -109,13 +106,13 @@ export default function CommunityPage() {
     <div className="py-8 sm:py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full space-y-8">
       {/* Community Header */}
       <div className="text-center max-w-2xl mx-auto space-y-3">
-        <Badge variant="purple">ডিপ্লোমা কমিউনিটি</Badge>
-        <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+        <Badge variant="purple">ডিপ্লোমা লার্নিং কমিউনিটি</Badge>
+        <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900">
           প্রশ্ন ও উত্তর (Community Q&A)
         </h1>
-        <p className="text-xs sm:text-sm text-slate-600">
-          প্র্যাকটিক্যাল প্রজেক্ট বা রোডম্যাপ নিয়ে যেকোনো প্রশ্ন করুন। ডিপার্টমেন্ট মেন্টর ও সিনিয়ররা
-          আপনাকে সঠিক নির্দেশনা দেবেন।
+        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+          প্র্যাকটিক্যাল প্রজেক্ট বা রোডম্যাপ নিয়ে যেকোনো প্রশ্ন করুন। ডিপার্টমেন্টের অভিজ্ঞ মেন্টররা
+          আপনাকে সরাসরি দিকনির্দেশনা দেবেন।
         </p>
       </div>
 
@@ -123,9 +120,9 @@ export default function CommunityPage() {
       <div className="flex flex-wrap items-center justify-center gap-2 border-b border-slate-200 pb-4">
         <button
           onClick={() => setSelectedTrack('all')}
-          className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+          className={`cursor-pointer px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors ${
             selectedTrack === 'all'
-              ? 'bg-purple-700 text-white shadow-sm'
+              ? 'bg-purple-700 text-white shadow-2xs'
               : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
           }`}
         >
@@ -135,85 +132,97 @@ export default function CommunityPage() {
           <button
             key={t.id}
             onClick={() => setSelectedTrack(t.slug)}
-            className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+            className={`cursor-pointer px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors ${
               selectedTrack === t.slug
-                ? 'bg-purple-700 text-white shadow-sm'
+                ? 'bg-purple-700 text-white shadow-2xs'
                 : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
             }`}
           >
-            {t.title.split('(')[0]}
+            {t.title.split('(')[0].trim()}
           </button>
         ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Questions List (2 cols on large screen) */}
+        {/* Questions List */}
         <div className="lg:col-span-2 space-y-4">
-          <h2 className="text-lg font-bold text-slate-900 flex items-center space-x-2">
+          <h2 className="text-lg font-extrabold text-slate-900 flex items-center space-x-2">
             <MessageSquare className="w-5 h-5 text-purple-700" />
-            <span>সাম্প্রতিক প্রশ্নসমূহ</span>
+            <span>সাম্প্রতিক প্রশ্নোত্তর থ্রেড ({filteredQuestions.length})</span>
           </h2>
 
           {isLoading ? (
             <div className="space-y-4">
-              <div className="h-28 bg-slate-200 rounded-xl animate-pulse" />
-              <div className="h-28 bg-slate-200 rounded-xl animate-pulse" />
+              <div className="h-32 bg-slate-200/70 rounded-2xl animate-pulse" />
+              <div className="h-32 bg-slate-200/70 rounded-2xl animate-pulse" />
             </div>
           ) : filteredQuestions.length === 0 ? (
-            <div className="p-10 text-center bg-white rounded-xl border border-slate-200 text-sm text-slate-500">
-              কোনো প্রশ্ন পাওয়া যায়নি।
+            <div className="p-10 text-center bg-white rounded-2xl border border-slate-200 text-sm text-slate-500">
+              এই ক্যাটাগরিতে এখনো কোনো প্রশ্ন পাওয়া যায়নি।
             </div>
           ) : (
             filteredQuestions.map((q) => (
               <div
                 key={q.id}
-                className="p-5 rounded-xl border border-slate-200 bg-white space-y-3 shadow-sm hover:border-purple-200 transition-colors"
+                className="p-5 rounded-2xl border border-slate-200 bg-white space-y-3.5 shadow-2xs hover:border-purple-200 transition-colors"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-1">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="purple" className="text-[10px]">
-                        {q.trackTitle || 'কম্পিউটার'}
-                      </Badge>
-                      <Badge variant={q.status === 'ANSWERED' ? 'green' : 'amber'} className="text-[10px]">
-                        {q.status === 'ANSWERED' ? 'উত্তর দেওয়া হয়েছে' : 'অপেক্ষমাণ'}
+                      <Link href={`/departments/computer/tracks/${q.trackSlug}`}>
+                        <Badge variant="purple" className="hover:bg-purple-100">
+                          {q.trackTitle?.split('(')[0].trim() || 'কম্পিউটার'}
+                        </Badge>
+                      </Link>
+                      <Badge variant={q.status === 'ANSWERED' ? 'green' : 'amber'}>
+                        {q.status === 'ANSWERED' ? 'মেন্টর উত্তর দিয়েছেন' : 'অপেক্ষমাণ'}
                       </Badge>
                       <span className="text-xs text-slate-400">
                         {new Date(q.createdAt).toLocaleDateString('bn-BD')}
                       </span>
                     </div>
-                    <h3 className="text-base font-bold text-slate-900 mt-1">{q.title}</h3>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{q.body}</p>
+                    <h3 className="text-base font-extrabold text-slate-900">{q.title}</h3>
+                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">{q.body}</p>
                     {q.projectUrl && (
                       <a
                         href={q.projectUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center space-x-1 text-xs font-semibold text-purple-700 hover:text-purple-900 mt-1"
+                        className="inline-flex items-center space-x-1 text-xs font-bold text-purple-700 hover:text-purple-900 pt-1"
                       >
                         <span>প্রজেক্ট সোর্স কোড দেখুন</span>
-                        <ExternalLink className="w-3 h-3 ml-0.5" />
+                        <ExternalLink className="w-3 h-3" />
                       </a>
                     )}
                   </div>
-                  <div className="text-right text-xs text-slate-500 shrink-0">
+                  <div className="sm:text-right text-xs text-slate-500 shrink-0">
                     <div>প্রশ্নকারী:</div>
-                    <div className="font-semibold text-slate-800">{q.student?.name}</div>
+                    <div className="font-bold text-slate-800">{q.student?.name}</div>
                   </div>
                 </div>
 
                 {/* Answers List */}
                 {q.answers && q.answers.length > 0 && (
-                  <div className="mt-3 pt-3 border-t border-slate-100 space-y-2">
+                  <div className="mt-3 pt-3 border-t border-slate-100 space-y-2.5">
                     {q.answers.map((ans: any) => (
                       <div
                         key={ans.id}
-                        className="p-3.5 rounded-lg bg-purple-50/70 border border-purple-100 text-xs sm:text-sm text-slate-800 space-y-1"
+                        className="p-4 rounded-xl bg-purple-50/60 border border-purple-100 text-xs sm:text-sm text-slate-800 space-y-1.5"
                       >
-                        <div className="flex items-center justify-between font-semibold text-purple-900 text-xs">
-                          <span className="flex items-center space-x-1">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-purple-700" />
-                            <span>মেন্টর উত্তর: {ans.author?.name}</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-purple-950 text-xs">
+                          <span className="flex items-center space-x-1.5">
+                            <CheckCircle2 className="w-4 h-4 text-purple-700 shrink-0" />
+                            <span>মেন্টর উত্তর:</span>
+                            {ans.author?.id ? (
+                              <Link
+                                href={`/mentors/${ans.author.id}`}
+                                className="text-purple-800 hover:text-purple-950 underline underline-offset-2"
+                              >
+                                {ans.author.name}
+                              </Link>
+                            ) : (
+                              <span>{ans.author?.name}</span>
+                            )}
                           </span>
                           <span className="text-slate-400 font-normal">
                             {new Date(ans.createdAt).toLocaleDateString('bn-BD')}
@@ -229,11 +238,11 @@ export default function CommunityPage() {
           )}
         </div>
 
-        {/* Ask Question Form (Sidebar) */}
+        {/* Ask Question Sidebar Form */}
         <div>
-          <Card className="sticky top-20 border-slate-200">
-            <CardHeader className="p-5">
-              <h3 className="text-base font-bold text-slate-900 flex items-center space-x-2">
+          <Card className="sticky top-20 border-slate-200 bg-white">
+            <CardHeader className="p-5 bg-slate-50/60">
+              <h3 className="text-base font-extrabold text-slate-900 flex items-center space-x-2">
                 <HelpCircle className="w-5 h-5 text-purple-700" />
                 <span>নতুন প্রশ্ন করুন</span>
               </h3>
@@ -243,24 +252,28 @@ export default function CommunityPage() {
               {isLoggedIn ? (
                 <form onSubmit={handlePostQuestion} className="space-y-4">
                   {successMsg && (
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-medium">
+                    <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-xs font-semibold">
                       {successMsg}
                     </div>
                   )}
                   {errorMsg && (
-                    <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-lg text-xs font-medium">
+                    <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs font-semibold">
                       {errorMsg}
                     </div>
                   )}
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-800">
+                    <label
+                      htmlFor="community-track-select"
+                      className="block text-sm font-semibold text-slate-800"
+                    >
                       ট্র্যাক নির্বাচন করুন
                     </label>
                     <select
+                      id="community-track-select"
                       value={formTrackId}
                       onChange={(e) => setFormTrackId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                      className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-900 bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
                       required
                     >
                       {tracks.map((t) => (
@@ -272,7 +285,7 @@ export default function CommunityPage() {
                   </div>
 
                   <Input
-                    label="শিরোনাম"
+                    label="প্রশ্নের শিরোনাম"
                     placeholder="আপনার প্রশ্নের মূল বিষয়..."
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
@@ -280,7 +293,7 @@ export default function CommunityPage() {
                   />
 
                   <Textarea
-                    label="বিস্তারিত"
+                    label="বিস্তারিত বিবরণ"
                     placeholder="কোথায় আটকে গেছেন তা বুঝিয়ে বলুন..."
                     value={body}
                     onChange={(e) => setBody(e.target.value)}
@@ -302,8 +315,8 @@ export default function CommunityPage() {
                 </form>
               ) : (
                 <div className="text-center space-y-3 py-4">
-                  <p className="text-xs text-slate-600">
-                    প্রশ্ন করতে এবং মেন্টরের উত্তর পেতে অ্যাকাউন্টে লগইন করুন।
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    প্রশ্ন করতে এবং ডিপার্টমেন্ট মেন্টরের উত্তর পেতে অ্যাকাউন্টে লগইন করুন।
                   </p>
                   <Link href="/login" className="block">
                     <Button variant="primary" size="sm" className="w-full">

@@ -159,6 +159,76 @@ export interface PlanProgressItem {
   updatedAt: string;
 }
 
+export interface MentorProfile {
+  id: string;
+  name: string;
+  avatarUrl?: string | null;
+  bio?: string | null;
+  createdAt: string;
+  memberships: Array<{
+    id: string;
+    role: DepartmentRole;
+    expertise?: string | null;
+    department: {
+      id: string;
+      name: string;
+      slug: string;
+      code: string;
+    };
+  }>;
+  authoredRevisions: Array<{
+    id: string;
+    version: number;
+    title: string;
+    summary: string;
+    publishedAt: string;
+    track: {
+      id: string;
+      title: string;
+      slug: string;
+      department: {
+        name: string;
+        slug: string;
+        code: string;
+      };
+    };
+  }>;
+  reviewedRevisions: Array<{
+    id: string;
+    version: number;
+    title: string;
+    publishedAt: string;
+    track: {
+      id: string;
+      title: string;
+      slug: string;
+      department: {
+        name: string;
+        slug: string;
+        code: string;
+      };
+    };
+  }>;
+  answers: Array<{
+    id: string;
+    body: string;
+    createdAt: string;
+    question: {
+      id: string;
+      title: string;
+      track: {
+        id: string;
+        title: string;
+        slug: string;
+        department: {
+          name: string;
+          slug: string;
+        };
+      };
+    };
+  }>;
+}
+
 export interface ApiErrorResponse {
   statusCode: number;
   code: string;

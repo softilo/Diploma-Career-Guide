@@ -1,6 +1,7 @@
 import {
   DepartmentDetail,
   DepartmentSummary,
+  MentorProfile,
   PlanProgressItem,
   QuestionItem,
   TrackWithGuide,
@@ -13,7 +14,7 @@ function getBaseUrl(): string {
   if (IS_SERVER) {
     return process.env.API_ORIGIN || 'http://127.0.0.1:5000';
   }
-  return ''; // Browser uses relative path through proxy
+  return '';
 }
 
 export async function fetchApi<T>(
@@ -22,8 +23,7 @@ export async function fetchApi<T>(
 ): Promise<T> {
   const baseUrl = getBaseUrl();
   const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const prefix = baseUrl ? '/api/v1' : '/api/v1';
-  const url = `${baseUrl}${prefix}${normalizedEndpoint}`;
+  const url = `${baseUrl}/api/v1${normalizedEndpoint}`;
 
   const headers = new Headers(options.headers || {});
   if (!headers.has('Content-Type') && options.body && typeof options.body === 'string') {
@@ -33,7 +33,7 @@ export async function fetchApi<T>(
   const res = await fetch(url, {
     ...options,
     headers,
-    credentials: 'include', // Send and receive cookies
+    credentials: 'include',
     cache: options.cache || 'no-store',
   });
 
@@ -61,6 +61,7 @@ export const api = {
   getDepartment: (slug: string) => fetchApi<DepartmentDetail>(`/departments/${slug}`),
   getTrackGuide: (deptSlug: string, trackSlug: string) =>
     fetchApi<TrackWithGuide>(`/departments/${deptSlug}/tracks/${trackSlug}`),
+  getMentorProfile: (id: string) => fetchApi<MentorProfile>(`/departments/mentors/${id}`),
 
   // Auth
   register: (data: { email: string; name: string; password: string }) =>
@@ -107,8 +108,43 @@ export const api = {
     }),
 
   // Staff endpoints
+  createDepartment: (data: { name: string; code: string; slug: string; description?: string }) =>
+    fetchApi<any>('/departments', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   getRevisions: (departmentId?: string) =>
     fetchApi<any[]>(`/staff/revisions${departmentId ? `?departmentId=${departmentId}` : ''}`),
+  createRevision: (data: {
+    trackId: string;
+    title: string;
+    summary: string;
+    taskTitle: string;
+    taskDescription: string;
+    taskVerificationCriteria: string;
+    portfolioOutcome: string;
+    steps: Array<{
+      stepKey: string;
+      orderIndex: number;
+      title: string;
+      description: string;
+      resourceTitle: string;
+      resourceUrl: string;
+    }>;
+  }) =>
+    fetchApi<any>('/staff/revisions', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  submitRevision: (id: string) =>
+    fetchApi<any>(`/staff/revisions/${id}/submit`, {
+      method: 'POST',
+    }),
+  requestChanges: (id: string, reviewNotes: string) =>
+    fetchApi<any>(`/staff/revisions/${id}/request-changes`, {
+      method: 'POST',
+      body: JSON.stringify({ reviewNotes }),
+    }),
   publishRevision: (id: string, expectedVersion: number) =>
     fetchApi<any>(`/staff/revisions/${id}/publish`, {
       method: 'POST',
@@ -132,5 +168,9 @@ export const api = {
     fetchApi<any>('/staff/memberships', {
       method: 'POST',
       body: JSON.stringify(data),
+    }),
+  removeStaff: (membershipId: string) =>
+    fetchApi<any>(`/staff/memberships/${membershipId}`, {
+      method: 'DELETE',
     }),
 };
