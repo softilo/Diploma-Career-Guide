@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { Hind_Siliguri, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/lib/auth-context';
+import { Navbar } from '@/components/ui/Navbar';
+import { Footer } from '@/components/ui/Footer';
 
 const hindSiliguri = Hind_Siliguri({
   subsets: ['bengali', 'latin'],
@@ -31,8 +33,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${hindSiliguri.variable} ${plusJakarta.variable} h-full antialiased`}
       style={{ colorScheme: 'light' }}
     >
-      <body className="min-h-full bg-slate-50 text-slate-900 font-sans selection:bg-purple-100 selection:text-purple-900">
-        <AuthProvider>{children}</AuthProvider>
+      <body className="min-h-full flex flex-col bg-slate-50 text-slate-900 font-sans selection:bg-purple-100 selection:text-purple-900">
+        <AuthProvider>
+          <Suspense fallback={null}>
+            <Navbar />
+          </Suspense>
+          <div className="flex-1 flex flex-col">{children}</div>
+          <Suspense fallback={null}>
+            <Footer />
+          </Suspense>
+        </AuthProvider>
       </body>
     </html>
   );
