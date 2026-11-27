@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { Badge } from '@/components/ui/Badge';
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardHeader } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
+import { V3EscalationsTab, V3MetricsTab, V3OnboardingTab } from './v3-operations-tabs';
 import {
   AlertTriangle,
   Award,
@@ -29,10 +31,24 @@ import {
 
 export default function StaffDashboardPage() {
   const { user, isLoggedIn, isPlatformAdmin, isDeptAdmin, isMentor, isModerator } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get('tab') as any;
 
-  const [activeTab, setActiveTab] = useState<
-    'revisions' | 'questions' | 'submissions' | 'applications' | 'reports' | 'staff'
-  >('revisions');
+  const [activeTab, setActiveTabState] = useState<
+    'revisions' | 'questions' | 'submissions' | 'applications' | 'reports' | 'staff' | 'metrics' | 'onboarding' | 'escalations'
+  >(tabParam || 'revisions');
+
+  useEffect(() => {
+    if (tabParam && tabParam !== activeTab) {
+      setActiveTabState(tabParam);
+    }
+  }, [tabParam]);
+
+  const setActiveTab = (nextTab: typeof activeTab) => {
+    setActiveTabState(nextTab);
+    router.replace(`/staff?tab=${nextTab}`, { scroll: false });
+  };
   const [actionMessage, setActionMessage] = useState('');
   const [actionError, setActionError] = useState('');
 
@@ -83,6 +99,9 @@ export default function StaffDashboardPage() {
   // Staff & Departments State
   const [memberships, setMemberships] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
+  const [selectedDeptId, setSelectedDeptId] = useState<string>('');
+  const [staleOnly, setStaleOnly] = useState(false);
+  const [reviewedBeforeDate, setReviewedBeforeDate] = useState('');
   const [newStaffEmail, setNewStaffEmail] = useState('');
   const [newStaffRole, setNewStaffRole] = useState('MENTOR');
   const [newStaffExpertise, setNewStaffExpertise] = useState('');
@@ -90,15 +109,22 @@ export default function StaffDashboardPage() {
 
   const loadData = async () => {
     try {
+      const staffDepts = await api.getStaffDepartments().catch(() => []);
+      const activeDeptId = selectedDeptId || staffDepts[0]?.id || undefined;
+      if (!selectedDeptId && staffDepts[0]?.id) setSelectedDeptId(staffDepts[0].id);
       const [revs, qs, members, depts, subs, apps, reps, logs] = await Promise.all([
-        api.getRevisions().catch(() => []),
-        api.getQuestionsQueue().catch(() => []),
-        api.getMemberships().catch(() => []),
-        api.getDepartments().catch(() => []),
-        api.getSubmissionsQueue().catch(() => []),
-        api.getMentorApplicationsQueue().catch(() => []),
-        api.getReportsQueue().catch(() => []),
-        api.getModerationLogs().catch(() => []),
+        api.getRevisionsFiltered({
+          departmentId: activeDeptId,
+          reviewedBefore: reviewedBeforeDate || undefined,
+          staleDays: staleOnly ? 90 : undefined,
+        }).catch(() => []),
+        api.getQuestionsQueue(activeDeptId).catch(() => []),
+        api.getMemberships(activeDeptId).catch(() => []),
+        Promise.resolve(staffDepts),
+        api.getSubmissionsQueue(activeDeptId).catch(() => []),
+        api.getMentorApplicationsQueue(activeDeptId).catch(() => []),
+        api.getReportsQueue(activeDeptId).catch(() => []),
+        api.getModerationLogs(activeDeptId).catch(() => []),
       ]);
       setRevisions(revs);
       setQuestionsQueue(qs);
@@ -122,7 +148,7 @@ export default function StaffDashboardPage() {
     if (isLoggedIn) {
       loadData();
     }
-  }, [isLoggedIn]);
+  }, [isLoggedIn, selectedDeptId, staleOnly, reviewedBeforeDate]);
 
   const allTracks = departments.flatMap((d: any) => d.tracks || []);
 
@@ -391,11 +417,20 @@ export default function StaffDashboardPage() {
           </p>
         </div>
 
-        <Badge variant="purple" className="px-3 py-1 self-start sm:self-auto">
-          {isPlatformAdmin
-            ? 'গ্লোবাল প্ল্যাটফর্ম স্কোপ'
-            : `${user?.memberships[0]?.departmentName || 'কম্পিউটার'} ডিপার্টমেন্ট স্কোপ`}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs font-bold text-slate-600">ডিপার্টমেন্ট সুইচার:</label>
+          <select
+            value={selectedDeptId}
+            onChange={(e) => setSelectedDeptId(e.target.value)}
+            className="px-3 py-1.5 rounded-xl border border-purple-300 bg-purple-50 text-purple-900 text-xs font-extrabold"
+          >
+            {departments.map((d: any) => (
+              <option key={d.id} value={d.id}>
+                {d.name} ({d.isPublished ? 'Live' : 'Draft'})
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {actionMessage && (
@@ -415,14 +450,41 @@ export default function StaffDashboardPage() {
         </div>
       )}
 
-      {/* Tabs Navigation */}
-      <div className="flex border-b border-slate-200 gap-2 sm:gap-4 overflow-x-auto">
+      {/* KPI Overview Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
+          <div className="text-xs font-bold text-slate-500">গাইড রিভিশন কিউ</div>
+          <div className="text-2xl font-extrabold text-slate-900 mt-1">{revisions.length}</div>
+          <div className="text-[11px] text-purple-700 font-semibold mt-0.5">প্রকাশিত ও ড্রাফট সংস্করণ</div>
+        </div>
+        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
+          <div className="text-xs font-bold text-slate-500">প্রজেক্ট সাবমিশন</div>
+          <div className="text-2xl font-extrabold text-slate-900 mt-1">{submissionsQueue.length}</div>
+          <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">শিক্ষার্থীদের প্র্যাকটিক্যাল কাজ</div>
+        </div>
+        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
+          <div className="text-xs font-bold text-slate-500">কমিউনিটি প্রশ্ন কিউ</div>
+          <div className="text-2xl font-extrabold text-slate-900 mt-1">{questionsQueue.length}</div>
+          <div className="text-[11px] text-amber-700 font-semibold mt-0.5">ট্রিয়াজ ও মেন্টর উত্তর</div>
+        </div>
+        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
+          <div className="text-xs font-bold text-slate-500">ডিপার্টমেন্ট স্টাফ ও মেন্টর</div>
+          <div className="text-2xl font-extrabold text-slate-900 mt-1">{memberships.length}</div>
+          <div className="text-[11px] text-slate-600 font-semibold mt-0.5">সক্রিয় মেম্বারশিপ</div>
+        </div>
+      </div>
+
+      {/* Clean Wrapped Section Pills (No Horizontal Scrollbar) */}
+      <div className="flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
         {[
           { id: 'revisions', label: `গাইড পাবলিশিং (${revisions.length})` },
           { id: 'submissions', label: `প্রজেক্ট রিভিউ (${submissionsQueue.length})`, show: isMentor() || isDeptAdmin() || isPlatformAdmin },
           { id: 'applications', label: `মেন্টর আবেদন (${applicationsQueue.length})`, show: isDeptAdmin() || isPlatformAdmin },
           { id: 'questions', label: `প্রশ্ন ট্রিয়াজ (${questionsQueue.length})` },
           { id: 'reports', label: `রিপোর্ট ও হিস্টোরি (${reportsQueue.length})`, show: isModerator() || isDeptAdmin() || isPlatformAdmin },
+          { id: 'metrics', label: 'কোয়ালিটি মেট্রিক্স (V3)' },
+          { id: 'onboarding', label: 'অনবোর্ডিং ও লঞ্চ (V3)', show: isDeptAdmin() || isPlatformAdmin },
+          { id: 'escalations', label: 'এসকালেশন (V3)' },
           { id: 'staff', label: `স্টাফ টিম (${memberships.length})`, show: isDeptAdmin() || isPlatformAdmin },
         ]
           .filter((t) => t.show !== false)
@@ -430,10 +492,10 @@ export default function StaffDashboardPage() {
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id as any)}
-              className={`cursor-pointer pb-3 px-3 text-xs sm:text-sm font-extrabold border-b-2 transition-colors whitespace-nowrap ${
+              className={`cursor-pointer px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all ${
                 activeTab === t.id
-                  ? 'border-purple-700 text-purple-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'bg-purple-700 text-white shadow-2xs'
+                  : 'bg-slate-50 text-slate-700 hover:bg-purple-50 hover:text-purple-800'
               }`}
             >
               {t.label}
@@ -445,9 +507,28 @@ export default function StaffDashboardPage() {
       {activeTab === 'revisions' && (
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="text-lg font-extrabold text-slate-900">
-              রোডম্যাপ ও গাইডলাইন ড্রাফট / পাবলিশিং কিউ
-            </h2>
+            <div className="space-y-2">
+              <h2 className="text-lg font-extrabold text-slate-900">
+                রোডম্যাপ ও গাইডলাইন ড্রাফট / পাবলিশিং কিউ
+              </h2>
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <label className="inline-flex items-center space-x-1.5 font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={staleOnly}
+                    onChange={(e) => setStaleOnly(e.target.checked)}
+                    className="rounded border-slate-300 text-purple-700"
+                  />
+                  <span>শুধু পুরাতন গাইড রিমাইন্ডার (৯০+ দিন)</span>
+                </label>
+                <input
+                  type="date"
+                  value={reviewedBeforeDate}
+                  onChange={(e) => setReviewedBeforeDate(e.target.value)}
+                  className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs"
+                />
+              </div>
+            </div>
             {(isMentor() || isDeptAdmin() || isPlatformAdmin) && (
               <Button
                 size="sm"
@@ -896,6 +977,29 @@ export default function StaffDashboardPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {activeTab === 'metrics' && (
+        <V3MetricsTab departmentId={selectedDeptId || departments[0]?.id} />
+      )}
+
+      {activeTab === 'onboarding' && (isPlatformAdmin || isDeptAdmin()) && (
+        <V3OnboardingTab
+          isPlatformAdmin={isPlatformAdmin}
+          staffDepartments={departments}
+          onRefresh={loadData}
+          onNotify={setActionMessage}
+          onError={setActionError}
+        />
+      )}
+
+      {activeTab === 'escalations' && (
+        <V3EscalationsTab
+          departmentId={selectedDeptId || departments[0]?.id}
+          isPlatformAdmin={isPlatformAdmin}
+          onNotify={setActionMessage}
+          onError={setActionError}
+        />
       )}
 
       {/* TAB 6: Staff & Memberships */}

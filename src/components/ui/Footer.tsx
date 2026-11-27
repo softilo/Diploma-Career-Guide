@@ -2,9 +2,15 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ExternalLink } from 'lucide-react';
 
 export function Footer() {
+  const pathname = usePathname();
+  const DASHBOARD_ROUTES = ['/staff', '/plan', '/submissions', '/notifications'];
+  if (DASHBOARD_ROUTES.some((r) => pathname === r || pathname.startsWith(r + '/'))) {
+    return null;
+  }
   return (
     <footer className="bg-white text-slate-600 border-t border-slate-200 mt-auto">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">

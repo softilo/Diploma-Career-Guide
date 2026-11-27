@@ -263,6 +263,72 @@ export const api = {
       `/staff/moderation-logs${departmentId ? `?departmentId=${departmentId}` : ''}`,
     ),
 
+  // V3: Cross-department published search
+  searchPublished: (q: string, departmentSlug?: string) =>
+    fetchApi<{ query: string; tracks: any[]; guides: any[]; questions: any[] }>(
+      `/search?q=${encodeURIComponent(q)}${departmentSlug ? `&departmentSlug=${encodeURIComponent(departmentSlug)}` : ''}`,
+    ),
+
+  // V3: Multi-department onboarding, launch gate, metrics, stale guides & escalations
+  getStaffDepartments: () => fetchApi<any[]>('/staff/departments'),
+  createTrack: (data: {
+    departmentId: string;
+    title: string;
+    slug: string;
+    summary: string;
+    dailyWork: string;
+    entryRole: string;
+    requiredTools: string;
+    salaryRange?: string;
+  }) =>
+    fetchApi<any>('/staff/tracks', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  launchDepartment: (departmentId: string) =>
+    fetchApi<any>(`/staff/departments/${departmentId}/launch`, {
+      method: 'POST',
+    }),
+  getRevisionsFiltered: (params: {
+    departmentId?: string;
+    reviewedBefore?: string;
+    staleDays?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params.departmentId) qs.set('departmentId', params.departmentId);
+    if (params.reviewedBefore) qs.set('reviewedBefore', params.reviewedBefore);
+    if (params.staleDays !== undefined) qs.set('staleDays', String(params.staleDays));
+    const qStr = qs.toString();
+    return fetchApi<any[]>(`/staff/revisions${qStr ? `?${qStr}` : ''}`);
+  },
+  getDepartmentMetrics: (departmentId: string, windowDays = 30) =>
+    fetchApi<any>(
+      `/staff/metrics?departmentId=${encodeURIComponent(departmentId)}&windowDays=${windowDays}`,
+    ),
+  createEscalation: (data: {
+    departmentId: string;
+    targetType: string;
+    targetId: string;
+    title: string;
+    reason: string;
+  }) =>
+    fetchApi<any>('/staff/escalations', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  getEscalations: (departmentId?: string) =>
+    fetchApi<any[]>(
+      `/staff/escalations${departmentId ? `?departmentId=${encodeURIComponent(departmentId)}` : ''}`,
+    ),
+  handleEscalation: (
+    id: string,
+    data: { status: 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'DISMISSED'; resolutionNotes?: string },
+  ) =>
+    fetchApi<any>(`/staff/escalations/${id}/handle`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
   removeStaff: (membershipId: string) =>
     fetchApi<any>(`/staff/memberships/${membershipId}`, {
       method: 'DELETE',

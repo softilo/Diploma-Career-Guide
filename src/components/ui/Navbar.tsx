@@ -29,6 +29,10 @@ const ROLE_LABELS: Record<string, string> = {
 
 export function Navbar() {
   const pathname = usePathname();
+  const DASHBOARD_ROUTES = ['/staff', '/plan', '/submissions', '/notifications'];
+  if (DASHBOARD_ROUTES.some((r) => pathname === r || pathname.startsWith(r + '/'))) {
+    return null;
+  }
   const { user, isLoggedIn, isStaff, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -51,6 +55,7 @@ export function Navbar() {
     { href: '/plan', label: 'আমার প্ল্যান', icon: CheckCircle2 },
     { href: '/submissions', label: 'প্রজেক্ট জমা', icon: FolderGit2 },
     { href: '/community', label: 'কমিউনিটি Q&A', icon: HelpCircle },
+    { href: '/search', label: 'খুঁজুন', icon: Compass },
   ];
 
   const userRoleKey =
